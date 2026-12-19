@@ -902,3 +902,136 @@ processButton.addEventListener("click", function () {
     alert("Processing failed: " + error.message);
   }
 });
+
+// Gemini AI Time Card Scanner
+
+let scannerPassword = "";
+let aiScanBusy = false;
+
+scanCard = async function () {
+  if (aiScanBusy) return;
+
+  const file = $("photo").files[0];
+
+  if (!file) {
+    alert("Take or select a time card photo first.");
+    return;
+  }
+
+  if (!scannerPassword) {
+    scannerPassword = prompt(
+      "Enter your scanner password:"
+    ) || "";
+
+    if (!scannerPassword) return;
+  }
+
+  aiScanBusy = true;
+
+  try {
+    $("scanStatus").textContent =
+      "Preparing time card photo...";
+
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(
+      1, 2000 / Math.max(bitmap.width, bitmap.height)
+    );
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+
+    canvas.getContext("2d").drawImage(
+      bitmap, 0, 0, canvas.width, canvas.height
+    );
+
+    bitmap.close();
+
+    const image = canvas
+      .toDataURL("image/jpeg", 0.9)
+      .split(",")[1];
+
+    $("scanStatus").textContent =
+      "AI is reading your time card. Please wait...";
+
+    const response = await fetch(
+      "https://timecardscanner.chevyme2.workers.dev",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization":
+            "Bearer " + scannerPassword
+        },
+        body: JSON.stringify({
+          image: image,
+          mimeType: "image/jpeg"
+        })
+      }
+    );
+
+    const result = await response.json();
+
+    if (response.status === 401) {
+      scannerPassword = "";
+    }
+
+    if (!response.ok || !result.text) {
+      throw new Error(
+        result.error || "AI scanner failed"
+      );
+    }
+
+    $("scanText").value = result.text;
+
+    $("manualOverride").checked = false;
+    $("overrideFields").classList.add("hidden");
+    $("workDate").value = "";
+    $("startTime").value = "";
+    $("endTime").value = "";
+    $("lunch").value = "";
+    $("lunchStart").value = "";
+    $("holiday").checked = false;
+
+    const filled = fillScannedCard(result.text);
+
+    const companyMatch = result.text.match(
+      /Company\s*[:\-]?\s*\n([^\n]+)/i
+    );
+
+    if (companyMatch) {
+      const name = companyMatch[1].trim().toLowerCase();
+
+      const company = data.companies.find(
+        c => c.name.toLowerCase() === name
+      );
+
+      if (company) {
+        $("companySelect").value = company.id;
+        $("rate").value = company.rate;
+      }
+    }
+
+    const pay = calculatePreview();
+
+    if (filled && pay && $("lunch").value !== "") {
+      $("scanStatus").textContent =
+        "AI scan complete! " +
+        hours(pay.totalHours) + " hours | " +
+        money(pay.gross) +
+        ". Review company, lunch and hours before saving.";
+    } else {
+      $("scanStatus").textContent =
+        "AI read the card. Check and complete missing fields.";
+    }
+
+  } catch (error) {
+    $("scanStatus").textContent =
+      "AI scanner error: " + error.message;
+
+    alert(error.message);
+
+  } finally {
+    aiScanBusy = false;
+  }
+};
