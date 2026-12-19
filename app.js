@@ -836,3 +836,69 @@ scanCard = async function () {
     if (worker) await worker.terminate();
   }
 };
+
+// Connect recognized text to payroll
+
+const processButton = document.createElement("button");
+
+processButton.type = "button";
+processButton.textContent = "Process Text & Calculate";
+processButton.style.width = "100%";
+processButton.style.marginTop = "12px";
+processButton.style.padding = "15px";
+processButton.style.background = "#193b30";
+processButton.style.color = "white";
+processButton.style.borderRadius = "10px";
+
+$("scanText").insertAdjacentElement(
+  "afterend", processButton
+);
+
+processButton.addEventListener("click", function () {
+  const text = $("scanText").value.trim();
+
+  if (!text) {
+    alert("Paste or scan your time card text first.");
+    return;
+  }
+
+  try {
+    const filled = fillScannedCard(text);
+
+    if (!filled) {
+      $("scanStatus").textContent =
+        "Could not find clock-in and clock-out times.";
+      alert("Check the time card text and try again.");
+      return;
+    }
+
+    const result = calculatePreview();
+
+    if (!result) {
+      alert("Check the extracted dates and hours.");
+      return;
+    }
+
+    $("scanStatus").textContent =
+      "Calculated: " +
+      hours(result.totalHours) +
+      " hours | Gross pay: " +
+      money(result.gross);
+
+    $("workDate").scrollIntoView({
+      behavior: "smooth",
+      block: "center"
+    });
+
+    alert(
+      "Regular: " + hours(result.regular) +
+      "\nOvertime: " + hours(result.overtime) +
+      "\nDouble time: " + hours(result.doubleTime) +
+      "\nGross pay: " + money(result.gross) +
+      "\n\nReview before saving."
+    );
+
+  } catch (error) {
+    alert("Processing failed: " + error.message);
+  }
+});
