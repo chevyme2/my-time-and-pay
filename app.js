@@ -680,3 +680,159 @@ if("serviceWorker" in navigator){
   navigator.serviceWorker.register("./sw.js")
     .catch(()=>console.log("Offline setup pending."));
 }
+
+// Upgraded time card scanner
+
+async function loadOCR() {
+  if (window.Tesseract) return;
+
+  await new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src =
+      "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
+
+function fillScannedCard(text) {
+  const clean = text.replace(/\r/g, "");
+
+  function readPunch(label) {
+    const pattern = new RegExp(
+      label +
+      "\\s*[:\\-]?\\s*" +
+      "(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4})" +
+      "\\s+(\\d{1,2}):(\\d{2})\\s*(AM|PM)?",
+      "i"
+    );
+
+    const m = clean.match(pattern);
+    if (!m) return null;
+
+    let h = Number(m[4]);
+    const min = Number(m[5]);
+    const period = (m[6] || "").toUpperCase();
+
+    if (period === "PM" && h < 12) h += 12;
+    if (period === "AM" && h === 12) h = 0;
+
+    if (h > 23 || min > 59) return null;
+
+    return {
+      date: m[3] + "-" +
+        m[1].padStart(2, "0") + "-" +
+        m[2].padStart(2, "0"),
+      time: String(h).padStart(2, "0") +
+        ":" + m[5]
+    };
+  }
+
+  const start = readPunch("Clock\\s*In");
+  const end = readPunch("Clock\\s*Out");
+  const mealStart = readPunch("Meal\\s*Start");
+  const mealEnd = readPunch("Meal\\s*End");
+
+  if (start) {
+    $("workDate").value = start.date;
+    $("startTime").value = start.time;
+  }
+
+  if (end) {
+    $("endTime").value = end.time;
+  }
+
+  if (mealStart && mealEnd) {
+    let lunchMinutes =
+      minutes(mealEnd.time) -
+      minutes(mealStart.time);
+
+    if (lunchMinutes < 0) lunchMinutes += 1440;
+
+    $("lunch").value = lunchMinutes;
+    $("lunchStart").value = mealStart.time;
+  }
+
+  function readHours(code) {
+    const pattern = new RegExp(
+      code +
+      "\\s*[-–]?\\s*HRS\\s*" +
+      "Amount\\s*[:]?\\s*(\\d+(?:\\.\\d+)?)",
+      "i"
+    );
+
+    const match = clean.match(pattern);
+    return match ? Number(match[1]) : null;
+  }
+
+  const reg = readHours("REG");
+  const ot = readHours("OT");
+  const dt = readHours("DT");
+
+  if (reg !== null && start && end) {
+    const wasManual = $("manualOverride").checked;
+    $("manualOverride").checked = false;
+    const p = calculatePreview();
+    $("manualOverride").checked = wasManual;
+
+    const total = reg + (ot || 0) + (dt || 0);
+
+    if (p && Math.abs(total - p.totalHours) < 0.02) {
+      $("manualOverride").checked = true;
+      $("overrideFields").classList.remove("hidden");
+      $("manualRegular").value = reg;
+      $("manualOT").value = ot || 0;
+      $("manualDT").value = dt || 0;
+    }
+  }
+
+  calculatePreview();
+
+  return Boolean(start && end);
+}
+
+scanCard = async function () {
+  const file = $("photo").files[0];
+
+  if (!file) {
+    alert("Take or select a time card photo first.");
+    return;
+  }
+
+  $("scanStatus").textContent =
+    "Loading scanner. Please wait...";
+
+  let worker;
+
+  try {
+    await loadOCR();
+
+    worker = await Tesseract.createWorker("eng", 1, {
+      logger: message => {
+        if (message.status === "recognizing text") {
+          $("scanStatus").textContent =
+            "Reading time card: " +
+            Math.round(message.progress * 100) + "%";
+        }
+      }
+    });
+
+    const result = await worker.recognize(file);
+    const text = result.data.text;
+
+    $("scanText").value = text;
+
+    const filled = fillScannedCard(text);
+
+    $("scanStatus").textContent = filled
+      ? "Scan complete. Review all dates, times and hours before saving."
+      : "Text detected. Some fields could not be filled. Review and enter missing information.";
+
+  } catch (error) {
+    $("scanStatus").textContent =
+      "Scanner failed. Check your internet connection and try again.";
+  } finally {
+    if (worker) await worker.terminate();
+  }
+};
