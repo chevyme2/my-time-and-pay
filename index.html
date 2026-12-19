@@ -1,0 +1,269 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#193b30">
+<title>My Time & Pay</title>
+<link rel="manifest" href="manifest.json">
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;background:#f5f5f0;
+color:#193b30;font-family:Arial,sans-serif
+}
+header{
+background:#193b30;color:white;
+padding:22px;font-size:25px;font-weight:bold
+}
+nav{
+display:flex;overflow:auto;
+background:white;padding:10px;gap:8px
+}
+button{
+background:#193b30;color:white;
+border:0;border-radius:10px;
+padding:13px;font-size:15px;
+cursor:pointer
+}
+nav button{white-space:nowrap}
+main{max-width:750px;margin:auto;padding:16px}
+.card{
+background:white;border:1px solid #ddd;
+border-radius:16px;padding:20px;
+margin-bottom:16px
+}
+h1{font-size:30px;margin:10px 0}
+h2{font-size:21px;margin-top:0}
+h3{margin-bottom:8px}
+.total{font-size:36px;font-weight:bold}
+.muted{color:#69766f;font-size:14px}
+label{display:block;margin:12px 0 5px}
+input,select,textarea{
+width:100%;padding:12px;
+border:1px solid #ccc;border-radius:8px;
+font-size:16px;background:white;color:#222
+}
+.grid{
+display:grid;grid-template-columns:1fr 1fr;
+gap:12px
+}
+.line{
+display:flex;justify-content:space-between;
+padding:12px 0;border-bottom:1px solid #eee
+}
+.full{width:100%;margin-top:15px}
+.secondary{background:#e7ece8;color:#193b30}
+.danger{background:#a52a2a}
+.hidden{display:none!important}
+input[type=checkbox]{width:auto}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+img{max-width:100%;border-radius:10px}
+small{display:block;color:#69766f}
+</style>
+</head>
+<body>
+
+<header>◷ My Time & Pay</header>
+
+<nav>
+<button onclick="showPage('dashboard')">Dashboard</button>
+<button onclick="showPage('entry')">Time Cards</button>
+<button onclick="showPage('unemployment')">Unemployment</button>
+<button onclick="showPage('companies')">Companies</button>
+<button onclick="showPage('history')">History</button>
+</nav>
+
+<main>
+
+<section id="dashboard">
+<p class="muted">PERSONAL PAYROLL LEDGER</p>
+<h1>Payroll & Earnings</h1>
+
+<div class="card">
+<div class="actions">
+<button onclick="changeWeek(-1)">❮</button>
+<button class="secondary" id="weekLabel"></button>
+<button onclick="changeWeek(1)">❯</button>
+</div>
+<p class="muted">Monday – Sunday</p>
+<div class="total" id="weeklyPay">$0.00</div>
+<div class="line"><span>Regular hours</span><b id="weeklyRegular">0</b></div>
+<div class="line"><span>Overtime hours</span><b id="weeklyOT">0</b></div>
+<div class="line"><span>Double time</span><b id="weeklyDT">0</b></div>
+<div class="line"><span>Total hours</span><b id="weeklyHours">0</b></div>
+</div>
+
+<div class="card">
+<h2>Year-to-date earnings</h2>
+<div class="total" id="yearlyPay">$0.00</div>
+<p id="yearlyHours">0 hours worked</p>
+</div>
+
+<button class="full" onclick="showPage('entry')">
+📷 Add or scan time card
+</button>
+</section>
+
+<section id="entry" class="hidden">
+<h1>Time Card</h1>
+<div class="card">
+<h2>Scan time card</h2>
+<input id="photo" type="file" accept="image/*" capture="environment">
+<img id="photoPreview" class="hidden" alt="Time card preview">
+<button class="full" onclick="scanCard()">Scan handwriting</button>
+<p id="scanStatus" class="muted"></p>
+<textarea id="scanText" rows="3" placeholder="Recognized text appears here"></textarea>
+</div>
+
+<form id="entryForm" class="card">
+<h2>Review working hours</h2>
+<input type="hidden" id="editId">
+<label>Work date</label>
+<input type="date" id="workDate" required>
+
+<label>Company</label>
+<select id="companySelect"></select>
+
+<label>Hourly pay ($)</label>
+<input type="number" id="rate" value="46.98" min="0" step="0.01" required>
+
+<div class="grid">
+<div>
+<label>Start time</label>
+<input type="time" id="startTime" value="06:00" required>
+</div>
+<div>
+<label>Finish time</label>
+<input type="time" id="endTime" value="14:30" required>
+</div>
+</div>
+
+<label>Unpaid lunch (minutes)</label>
+<input type="number" id="lunch" value="30" min="0" step="1">
+
+<label>Lunch start (optional)</label>
+<input type="time" id="lunchStart">
+
+<label>
+<input type="checkbox" id="holiday">
+Holiday – all hours double time
+</label>
+
+<button type="button" class="full secondary" onclick="calculatePreview()">Calculate pay</button>
+
+<div class="line">
+<span>Regular hours</span>
+<b id="previewRegular">0</b>
+</div>
+<div class="line">
+<span>Overtime hours</span>
+<b id="previewOT">0</b>
+</div>
+<div class="line">
+<span>Double time hours</span>
+<b id="previewDT">0</b>
+</div>
+
+<label>
+<input type="checkbox" id="manualOverride">
+Manually adjust pay hours
+</label>
+
+<div id="overrideFields" class="hidden">
+<label>Regular hours</label>
+<input type="number" id="manualRegular" min="0" step="0.01">
+<label>Overtime hours</label>
+<input type="number" id="manualOT" min="0" step="0.01">
+<label>Double time hours</label>
+<input type="number" id="manualDT" min="0" step="0.01">
+</div>
+
+<label>Gross earnings</label>
+<div class="total" id="previewPay">$0.00</div>
+
+<label>Notes / Job number</label>
+<textarea id="notes" rows="2"></textarea>
+
+<button type="submit" class="full">Save time card</button>
+<button type="button" class="full secondary" onclick="resetEntry()">Clear form</button>
+</form>
+</section>
+
+<section id="unemployment" class="hidden">
+<h1>Unemployment</h1>
+<div class="card">
+<p class="muted">Sunday – Saturday</p>
+<div class="actions">
+<button onclick="changeUnemploymentWeek(-1)">❮</button>
+<button class="secondary" id="unemploymentWeek"></button>
+<button onclick="changeUnemploymentWeek(1)">❯</button>
+</div>
+<p>Gross earnings for reporting</p>
+<div class="total" id="unemploymentPay">$0.00</div>
+<div class="line">
+<span>Hours worked</span>
+<b id="unemploymentHours">0</b>
+</div>
+<div class="line">
+<span>Days worked</span>
+<b id="unemploymentDays">0</b>
+</div>
+</div>
+<div id="unemploymentRecords"></div>
+</section>
+
+<section id="companies" class="hidden">
+<h1>Companies</h1>
+<form id="companyForm" class="card">
+<label>Company name</label>
+<input id="companyName" required>
+<label>Regular hourly rate</label>
+<input id="companyRate" type="number" value="46.98" min="0" step="0.01" required>
+<button class="full" type="submit">Save company</button>
+</form>
+<div id="companyList"></div>
+</section>
+
+<section id="history" class="hidden">
+<h1>Time Card History</h1>
+<div class="card">
+<label>Year</label>
+<select id="historyYear" onchange="renderHistory()"></select>
+<label>Month</label>
+<select id="historyMonth" onchange="renderHistory()">
+<option value="all">All months</option>
+<option value="1">January</option>
+<option value="2">February</option>
+<option value="3">March</option>
+<option value="4">April</option>
+<option value="5">May</option>
+<option value="6">June</option>
+<option value="7">July</option>
+<option value="8">August</option>
+<option value="9">September</option>
+<option value="10">October</option>
+<option value="11">November</option>
+<option value="12">December</option>
+</select>
+<p class="total" id="historyTotal">$0.00</p>
+<button class="full" onclick="exportCSV()">Export CSV</button>
+<button class="full secondary" onclick="backupData()">Backup all records</button>
+<label>Restore backup</label>
+<input type="file" id="restoreFile" accept=".json">
+</div>
+<div id="historyList"></div>
+</section>
+
+<p class="muted">
+Personal payroll tracker. Records are intended to
+remain on this device. Keep regular backups.
+</p>
+
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
+²
